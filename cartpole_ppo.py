@@ -57,7 +57,9 @@ def train(save_path: str = "cartpole_ppo.pt", total_timesteps: int = 50_000):
     vf_coef = 0.5
     learning_rate = 2.5e-4
 
-    envs = gym.vector.SyncVectorEnv([lambda: gym.make("CartPole-v1") for _ in range(num_envs)])
+    envs = gym.vector.SyncVectorEnv(
+        [lambda: gym.make("CartPole-v1") for _ in range(num_envs)],
+    )
     obs_dim = int(np.array(envs.single_observation_space.shape).prod())
     act_dim = int(envs.single_action_space.n)
 
@@ -93,7 +95,9 @@ def train(save_path: str = "cartpole_ppo.pt", total_timesteps: int = 50_000):
             actions[step] = action
             logprobs[step] = logprob
 
-            next_obs_np, reward, terminations, truncations, _ = envs.step(action.cpu().numpy())
+            next_obs_np, reward, terminations, truncations, _ = envs.step(
+                action.cpu().numpy(),
+            )
             done = np.logical_or(terminations, truncations)
             rewards[step] = torch.tensor(reward, dtype=torch.float32, device=device)
             next_obs = torch.tensor(next_obs_np, dtype=torch.float32, device=device)
@@ -104,7 +108,10 @@ def train(save_path: str = "cartpole_ppo.pt", total_timesteps: int = 50_000):
             for i, d in enumerate(done):
                 if d:
                     if global_step % 4000 < num_envs * 10:  # ログ過多を防ぐ簡易間引き
-                        print(f"Step: {global_step:6d} | Episode Reward: {episode_rewards[i]:.1f}")
+                        print(
+                            f"Step: {global_step:6d} | Episode Reward: "
+                            f"{episode_rewards[i]:.1f}",
+                        )
                     episode_rewards[i] = 0.0
 
         # GAE（Generalized Advantage Estimation）によるアドバンテージ計算
@@ -120,7 +127,9 @@ def train(save_path: str = "cartpole_ppo.pt", total_timesteps: int = 50_000):
                     nextnonterminal = 1.0 - dones[t + 1]
                     nextvalues = values[t + 1]
                 delta = rewards[t] + gamma * nextvalues * nextnonterminal - values[t]
-                advantages[t] = lastgaelam = delta + gamma * gae_lambda * nextnonterminal * lastgaelam
+                advantages[t] = lastgaelam = (
+                    delta + gamma * gae_lambda * nextnonterminal * lastgaelam
+                )
             returns = advantages + values
 
         # バッチの平坦化とPPOによるネットワーク更新
@@ -138,17 +147,22 @@ def train(save_path: str = "cartpole_ppo.pt", total_timesteps: int = 50_000):
                 mb_inds = b_inds[start:end]
 
                 _, newlogprob, entropy, newvalue = agent.get_action_and_value(
-                    b_obs[mb_inds], b_actions.long()[mb_inds]
+                    b_obs[mb_inds], b_actions.long()[mb_inds],
                 )
                 logratio = newlogprob - b_logprobs[mb_inds]
                 ratio = logratio.exp()
 
                 mb_advantages = b_advantages[mb_inds]
-                mb_advantages = (mb_advantages - mb_advantages.mean()) / (mb_advantages.std() + 1e-8)
+                mb_advantages = (mb_advantages - mb_advantages.mean()) / (
+                            mb_advantages.std() + 1e-8)
 
                 # Policy Loss
                 pg_loss1 = -mb_advantages * ratio
-                pg_loss2 = -mb_advantages * torch.clamp(ratio, 1 - clip_coef, 1 + clip_coef)
+                pg_loss2 = -mb_advantages * torch.clamp(
+                    ratio,
+                    1 - clip_coef,
+                    1 + clip_coef,
+                )
                 pg_loss = torch.max(pg_loss1, pg_loss2).mean()
 
                 # Value Loss
@@ -177,7 +191,9 @@ def evaluate(model_path: str = "cartpole_ppo.pt", num_episodes: int = 5):
     act_dim = int(env.action_space.n)
 
     agent = Agent(obs_dim, act_dim).to(device)
-    agent.load_state_dict(torch.load(model_path, map_location=device, weights_only=True))
+    agent.load_state_dict(
+        torch.load(model_path, map_location=device, weights_only=True),
+    )
     agent.eval()  # 推論モードに切り替え
 
     print("\n--- Evaluation ---")
@@ -188,7 +204,11 @@ def evaluate(model_path: str = "cartpole_ppo.pt", num_episodes: int = 5):
 
         while not done:
             with torch.no_grad():
-                obs_tensor = torch.tensor(obs, dtype=torch.float32, device=device).unsqueeze(0)
+                obs_tensor = torch.tensor(
+                    obs,
+                    dtype=torch.float32,
+                    device=device,
+                ).unsqueeze(0)
                 # 推論時は確率的サンプリングではなく、最も確率の高い行動（argmax）を選択
                 logits = agent.actor(obs_tensor)
                 action = torch.argmax(logits, dim=1).item()
