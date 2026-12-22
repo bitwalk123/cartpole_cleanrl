@@ -224,5 +224,5 @@ def evaluate(model_path: str = "cartpole_ppo.pt", num_episodes: int = 5):
 
 if __name__ == "__main__":
     MODEL_FILE = "cartpole_ppo.pt"
-    train(save_path=MODEL_FILE, total_timesteps=50_000)
+    train(save_path=MODEL_FILE, total_timesteps=100_000)
     evaluate(model_path=MODEL_FILE, num_episodes=5)
