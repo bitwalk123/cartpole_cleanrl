@@ -6,6 +6,7 @@ import torch.nn.functional as F
 import torch.optim as optim
 from torch.distributions.categorical import Categorical
 
+
 # 1. 方策ネットワーク（Actor：各離散行動の選択確率を出力）
 class Actor(nn.Module):
     def __init__(self, obs_dim: int, act_dim: int):
@@ -29,6 +30,7 @@ class Actor(nn.Module):
         log_prob = F.log_softmax(logits, dim=-1)
         return action, log_prob, action_probs
 
+
 # 2. ソフトQネットワーク（Critic：状態から全行動のQ値を出力）
 class SoftQNetwork(nn.Module):
     def __init__(self, obs_dim: int, act_dim: int):
@@ -43,6 +45,7 @@ class SoftQNetwork(nn.Module):
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         return self.net(x)
+
 
 # 3. 経験再生バッファ（Replay Buffer）
 class ReplayBuffer:
@@ -78,6 +81,7 @@ class ReplayBuffer:
             torch.tensor(self.dones[idx], device=self.device),
         )
 
+
 # 4. 訓練関数
 def train(save_path: str = "cartpole_sac.pt", total_timesteps: int = 50_000):
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
@@ -109,7 +113,9 @@ def train(save_path: str = "cartpole_sac.pt", total_timesteps: int = 50_000):
     actor_optimizer = optim.Adam(actor.parameters(), lr=policy_lr)
 
     # エントロピー温度パラメータ（alpha）の自動調整設定
-    target_entropy = -target_entropy_scale * torch.log(torch.tensor(1.0 / act_dim, device=device))
+    target_entropy = -target_entropy_scale * torch.log(
+        torch.tensor(1.0 / act_dim, device=device),
+    )
     log_alpha = torch.zeros(1, requires_grad=True, device=device)
     alpha = log_alpha.exp().item()
     a_optimizer = optim.Adam([log_alpha], lr=q_lr)
@@ -126,7 +132,11 @@ def train(save_path: str = "cartpole_sac.pt", total_timesteps: int = 50_000):
             action = env.action_space.sample()
         else:
             with torch.no_grad():
-                obs_tensor = torch.tensor(obs, dtype=torch.float32, device=device).unsqueeze(0)
+                obs_tensor = torch.tensor(
+                    obs,
+                    dtype=torch.float32,
+                    device=device,
+                ).unsqueeze(0)
                 action, _, _ = actor.get_action(obs_tensor)
                 action = int(action.item())
 
@@ -142,7 +152,7 @@ def train(save_path: str = "cartpole_sac.pt", total_timesteps: int = 50_000):
             if episode_count % 25 == 0:
                 print(
                     f"Step: {global_step:6d} | Episode: {episode_count:4d} | "
-                    f"Reward: {episode_reward:5.1f} | Alpha: {alpha:.3f}"
+                    f"Reward: {episode_reward:5.1f} | Alpha: {alpha:.3f}",
                 )
             obs, _ = env.reset()
             episode_reward = 0.0
@@ -157,13 +167,23 @@ def train(save_path: str = "cartpole_sac.pt", total_timesteps: int = 50_000):
                 qf1_next_target = qf1_target(b_next_obs)
                 qf2_next_target = qf2_target(b_next_obs)
                 min_qf_next_target = next_action_probs * (
-                    torch.min(qf1_next_target, qf2_next_target) - alpha * next_log_pi
+                        torch.min(
+                            qf1_next_target,
+                            qf2_next_target,
+                        ) - alpha * next_log_pi
                 )
-                next_q_value = b_rewards + (1.0 - b_dones) * gamma * min_qf_next_target.sum(dim=1, keepdim=True)
+                next_q_value = b_rewards + (
+                        1.0 - b_dones) * gamma * min_qf_next_target.sum(
+                    dim=1,
+                    keepdim=True,
+                )
 
             qf1_a_values = qf1(b_obs).gather(1, b_actions)
             qf2_a_values = qf2(b_obs).gather(1, b_actions)
-            qf_loss = F.mse_loss(qf1_a_values, next_q_value) + F.mse_loss(qf2_a_values, next_q_value)
+            qf_loss = F.mse_loss(qf1_a_values, next_q_value) + F.mse_loss(
+                qf2_a_values,
+                next_q_value,
+            )
 
             q_optimizer.zero_grad()
             qf_loss.backward()
@@ -175,14 +195,19 @@ def train(save_path: str = "cartpole_sac.pt", total_timesteps: int = 50_000):
                 qf1_values = qf1(b_obs)
                 qf2_values = qf2(b_obs)
                 min_qf_values = torch.min(qf1_values, qf2_values)
-            actor_loss = (action_probs * (alpha * log_pi - min_qf_values)).sum(dim=1).mean()
+            actor_loss = (
+                (action_probs * (alpha * log_pi - min_qf_values)).sum(dim=1).mean()
+            )
 
             actor_optimizer.zero_grad()
             actor_loss.backward()
             actor_optimizer.step()
 
             # 3) エントロピー温度 (alpha) の自動調整
-            alpha_loss = (action_probs.detach() * (-log_alpha.exp() * (log_pi + target_entropy).detach())).sum(dim=1).mean()
+            alpha_loss = (action_probs.detach() * (
+                    -log_alpha.exp() * (log_pi + target_entropy).detach())).sum(
+                dim=1,
+            ).mean()
 
             a_optimizer.zero_grad()
             alpha_loss.backward()
@@ -191,13 +216,19 @@ def train(save_path: str = "cartpole_sac.pt", total_timesteps: int = 50_000):
 
             # 4) ターゲットネットワークのソフト更新（Polyak averaging）
             for param, target_param in zip(qf1.parameters(), qf1_target.parameters()):
-                target_param.data.copy_(tau * param.data + (1.0 - tau) * target_param.data)
+                target_param.data.copy_(
+                    tau * param.data + (1.0 - tau) * target_param.data,
+                )
+
             for param, target_param in zip(qf2.parameters(), qf2_target.parameters()):
-                target_param.data.copy_(tau * param.data + (1.0 - tau) * target_param.data)
+                target_param.data.copy_(
+                    tau * param.data + (1.0 - tau) * target_param.data,
+                )
 
     env.close()
     torch.save(actor.state_dict(), save_path)
     print(f"\nTraining finished. Model saved to '{save_path}'.")
+
 
 # 5. 推論（評価）関数
 def evaluate(model_path: str = "cartpole_sac.pt", num_episodes: int = 5):
@@ -207,7 +238,9 @@ def evaluate(model_path: str = "cartpole_sac.pt", num_episodes: int = 5):
     act_dim = int(env.action_space.n)
 
     actor = Actor(obs_dim, act_dim).to(device)
-    actor.load_state_dict(torch.load(model_path, map_location=device, weights_only=True))
+    actor.load_state_dict(
+        torch.load(model_path, map_location=device, weights_only=True),
+    )
     actor.eval()
 
     print("\n--- Evaluation ---")
@@ -218,7 +251,11 @@ def evaluate(model_path: str = "cartpole_sac.pt", num_episodes: int = 5):
 
         while not done:
             with torch.no_grad():
-                obs_tensor = torch.tensor(obs, dtype=torch.float32, device=device).unsqueeze(0)
+                obs_tensor = torch.tensor(
+                    obs,
+                    dtype=torch.float32,
+                    device=device,
+                ).unsqueeze(0)
                 logits = actor(obs_tensor)
                 action = int(torch.argmax(logits, dim=1).item())
 
@@ -230,7 +267,8 @@ def evaluate(model_path: str = "cartpole_sac.pt", num_episodes: int = 5):
 
     env.close()
 
+
 if __name__ == "__main__":
     MODEL_FILE = "cartpole_sac.pt"
-    train(save_path=MODEL_FILE, total_timesteps=50_000)
+    train(save_path=MODEL_FILE, total_timesteps=200_000)
     evaluate(model_path=MODEL_FILE, num_episodes=5)
